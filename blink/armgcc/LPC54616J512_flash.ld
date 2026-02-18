@@ -1,0 +1,1 @@
+../../armgcc/LPC54616J512_flash.ld
