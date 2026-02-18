@@ -111,7 +111,9 @@ BOARD_DbgConsole_Init(void);
  ******************************************************************************/
 
 static struct gs_host_frame rx_frames[RX_FRAME_BUF_SIZE];
-static uint32_t rx_frames_index;
+static uint32_t rx_head;
+static uint32_t rx_tail;
+static uint32_t rx_count;
 
 #if defined(FSL_FEATURE_USB_KHCI_KEEP_ALIVE_ENABLED) && (FSL_FEATURE_USB_KHCI_KEEP_ALIVE_ENABLED > 0U) && \
     defined(USB_DEVICE_CONFIG_KEEP_ALIVE_MODE) && (USB_DEVICE_CONFIG_KEEP_ALIVE_MODE > 0U) &&             \
@@ -238,21 +240,36 @@ void APPInit(void) {
  * @return None.
  */
 void APPTask(void) {
+	struct gs_host_frame frame;
 	uint32_t primask;
+	uint32_t length;
 
-	while (rx_frames_index > 0) {
-		primask = DisableGlobalIRQ();
-		rx_frames_index--;
-		if (rx_frames[rx_frames_index].flags & GS_CAN_FLAG_FD) {
-			usb_send((uint8_t*) &rx_frames[rx_frames_index],
-					sizeof(struct gs_host_frame));
-		} else {
-			// send correct size for non-FD frame
-			usb_send((uint8_t*) &rx_frames[rx_frames_index],
-					sizeof(struct gs_host_frame_non_fd));
-		}
-		EnableGlobalIRQ(primask);
+	/* Only send if the USB IN endpoint is idle. */
+	if (!usb_can_send()) {
+		return;
 	}
+
+	/* Dequeue a single frame from the RX FIFO. */
+	primask = DisableGlobalIRQ();
+	if (rx_count == 0U) {
+		EnableGlobalIRQ(primask);
+		return;
+	}
+
+	/* Copy out the oldest frame so USB transfer occurs outside the critical section. */
+	memcpy(&frame, &rx_frames[rx_tail], sizeof(struct gs_host_frame));
+	rx_tail = (rx_tail + 1U) % RX_FRAME_BUF_SIZE;
+	rx_count--;
+	EnableGlobalIRQ(primask);
+
+	if (frame.flags & GS_CAN_FLAG_FD) {
+		length = sizeof(struct gs_host_frame);
+	} else {
+		/* Send correct size for non-FD frame. */
+		length = sizeof(struct gs_host_frame_non_fd);
+	}
+
+	usb_send((uint8_t *) &frame, length);
 }
 
 #if defined(__CC_ARM) || defined(__GNUC__)
@@ -301,36 +318,47 @@ void main(void)
 
 int rx_enqueue(uint8_t channel, mcan_rx_buffer_frame_t *frame) {
 	uint32_t primask;
+	uint32_t index;
 
 	primask = DisableGlobalIRQ();
 
+	if (rx_count >= RX_FRAME_BUF_SIZE) {
+		/* Drop frame on overflow to avoid corrupting memory. */
+		EnableGlobalIRQ(primask);
+		return -1;
+	}
+
+	index = rx_head;
+
 	// echo id -1 for normal rx
-	rx_frames[rx_frames_index].echo_id = -1;
-	rx_frames[rx_frames_index].channel = channel;
+	rx_frames[index].echo_id = -1;
+	rx_frames[index].channel = channel;
 	if (frame->xtd) {
 		// extended ID, add extended bit
-		rx_frames[rx_frames_index].can_id = (frame->id) | 0x80000000;
+		rx_frames[index].can_id = (frame->id) | 0x80000000;
 	} else {
 		// standard ID, bit shift
-		rx_frames[rx_frames_index].can_id = (frame->id) >> STDID_OFFSET;
+		rx_frames[index].can_id = (frame->id) >> STDID_OFFSET;
 	}
 
-	rx_frames[rx_frames_index].can_dlc = frame->dlc;
+	rx_frames[index].can_dlc = frame->dlc;
 
-	rx_frames[rx_frames_index].flags = 0;
+	rx_frames[index].flags = 0;
 	if (frame->fdf) {
-		memcpy(rx_frames[rx_frames_index].data, frame->data, can_dlc2len(frame->dlc));
-		rx_frames[rx_frames_index].flags |= GS_CAN_FLAG_FD;
+		memcpy(rx_frames[index].data, frame->data, can_dlc2len(frame->dlc));
+		rx_frames[index].flags |= GS_CAN_FLAG_FD;
 	} else {
-		memcpy(rx_frames[rx_frames_index].data, frame->data, frame->dlc);
+		memcpy(rx_frames[index].data, frame->data, frame->dlc);
 	}
 	if (frame->brs) {
-		rx_frames[rx_frames_index].flags |= GS_CAN_FLAG_BRS;
+		rx_frames[index].flags |= GS_CAN_FLAG_BRS;
 	}
 	if (frame->esi) {
-		rx_frames[rx_frames_index].flags |= GS_CAN_FLAG_ESI;
+		rx_frames[index].flags |= GS_CAN_FLAG_ESI;
 	}
-	rx_frames_index++;
+
+	rx_head = (rx_head + 1U) % RX_FRAME_BUF_SIZE;
+	rx_count++;
 
 	EnableGlobalIRQ(primask);
 
@@ -339,11 +367,22 @@ int rx_enqueue(uint8_t channel, mcan_rx_buffer_frame_t *frame) {
 
 int rx_enqueue_echo(struct gs_host_frame *frame) {
 	uint32_t primask;
+	uint32_t index;
 
 	primask = DisableGlobalIRQ();
 
-	memcpy(&rx_frames[rx_frames_index], frame, sizeof(struct gs_host_frame));
-	rx_frames_index++;
+	if (rx_count >= RX_FRAME_BUF_SIZE) {
+		/* Drop frame on overflow to avoid corrupting memory. */
+		EnableGlobalIRQ(primask);
+		return -1;
+	}
+
+	index = rx_head;
+
+	memcpy(&rx_frames[index], frame, sizeof(struct gs_host_frame));
+
+	rx_head = (rx_head + 1U) % RX_FRAME_BUF_SIZE;
+	rx_count++;
 
 	EnableGlobalIRQ(primask);
 

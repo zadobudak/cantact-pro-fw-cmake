@@ -131,6 +131,9 @@ USB_DMA_INIT_DATA_ALIGN(USB_DATA_ALIGN_SIZE)
 static uint8_t s_currRecvBuf[DATA_BUFF_SIZE];
 static uint32_t s_usbBulkMaxPacketSize = FS_GS_USB_BULK_OUT_PACKET_SIZE;
 
+/* Track whether an IN transfer is currently in progress. */
+static volatile uint8_t s_usbInTransferInProgress;
+
 // buffer for incoming setup control requests
 static uint8_t setup_out[CAN_CMD_PACKET_SIZE];
 
@@ -341,19 +344,19 @@ usb_status_t USB_DeviceBulkIn(usb_device_handle handle,
 		void *callbackParam) {
 	usb_status_t error = kStatus_USB_Success;
 
+	/* Previous IN transfer has completed. */
+	s_usbInTransferInProgress = 0U;
+
 	if ((message->length != 0)
 			&& (!(message->length % s_usbBulkMaxPacketSize))) {
 		/* If the last packet is the size of endpoint, then send also zero-ended packet,
 		 ** meaning that we want to inform the host that we do not have any additional
 		 ** data, so it can flush the output.
 		 */
-		USB_DeviceSendRequest(handle, GSUSB_ENDPOINT_IN, NULL, 0);
+		usb_send(NULL, 0);
 	} else if ((message->buffer != NULL)
 			|| ((message->buffer == NULL) && (message->length == 0))) {
 		/* User: add your own code for send complete event */
-		/* Schedule buffer for next receive event */
-		USB_DeviceRecvRequest(handle, GSUSB_ENDPOINT_OUT, s_currRecvBuf,
-				s_usbBulkMaxPacketSize);
 #if defined(FSL_FEATURE_USB_KHCI_KEEP_ALIVE_ENABLED) && (FSL_FEATURE_USB_KHCI_KEEP_ALIVE_ENABLED > 0U) && \
 defined(USB_DEVICE_CONFIG_KEEP_ALIVE_MODE) && (USB_DEVICE_CONFIG_KEEP_ALIVE_MODE > 0U) &&             \
 defined(FSL_FEATURE_USB_KHCI_USB_RAM) && (FSL_FEATURE_USB_KHCI_USB_RAM > 0U)
@@ -522,7 +525,12 @@ usb_status_t USB_DeviceCallback(usb_device_handle handle, uint32_t event,
 }
 
 void usb_send(uint8_t *buf, uint32_t len) {
+	s_usbInTransferInProgress = 1U;
 	USB_DeviceSendRequest(s_usb_can.deviceHandle, GSUSB_ENDPOINT_IN, buf, len);
+}
+
+bool usb_can_send(void) {
+	return (s_usbInTransferInProgress == 0U);
 }
 
 void gs_usb_init() {

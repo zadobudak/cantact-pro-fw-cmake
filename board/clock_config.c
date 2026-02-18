@@ -54,11 +54,11 @@
 /* TEXT BELOW IS USED AS SETTING FOR TOOLS *************************************
 !!GlobalInfo
 product: Clocks v4.1
-processor: LPC54618J512
-package_id: LPC54618J512ET180
+processor: LPC54616J512
+package_id: LPC54616J512ET180
 mcu_data: ksdk2_0
 processor_version: 0.0.14
-board: LPCXpresso54618
+board: CANtact Pro
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
 

@@ -8,6 +8,8 @@
 #ifndef DEVICE_CLASS_GS_USB_CLASS_H_
 #define DEVICE_CLASS_GS_USB_CLASS_H_
 
+#include <stdbool.h>
+
 /*******************************************************************************
  * Definitions
  ******************************************************************************/
@@ -48,6 +50,7 @@ usb_status_t USB_DeviceCallback(usb_device_handle handle, uint32_t event,
 usb_status_t USB_ClassCallback(class_handle_t handle, uint32_t event,
 		void *param);
 void usb_send(uint8_t *buf, uint32_t len);
+bool usb_can_send(void);
 void gs_usb_init();
 
 #endif /* DEVICE_CLASS_GS_USB_CLASS_H_ */
