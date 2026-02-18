@@ -31,7 +31,7 @@ set(MCUX_BUILD_TYPES debug release)
 set(MCUX_SDK_PROJECT_NAME cantact_pro_fw.elf)
 
 if (NOT DEFINED SdkRootDirPath)
-    SET(SdkRootDirPath ${ProjDirPath}/../SDK_25_06_00_LPC54616J512)
+    SET(SdkRootDirPath ${ProjDirPath}/sdk)
 endif()
 
 include(${ProjDirPath}/armgcc/flags.cmake)
