@@ -62,10 +62,10 @@ add_executable(${MCUX_SDK_PROJECT_NAME}
 "${ProjDirPath}/board/peripherals.c"
 "${ProjDirPath}/board/peripherals.h"
 
-# Custom GS_USB class
-"${ProjDirPath}/usb_gs_usb/gs_usb_class.c"
-"${ProjDirPath}/usb_gs_usb/gs_usb_class.h"
-"${ProjDirPath}/usb_gs_usb/gs_usb.h"
+# Custom GS_USB class (module; not part of SDK)
+"${ProjDirPath}/modules/gs_usb/gs_usb_class.c"
+"${ProjDirPath}/modules/gs_usb/gs_usb_class.h"
+"${ProjDirPath}/modules/gs_usb/gs_usb.h"
 
 # Local startup with LPC boot ROM checksum fix
 "${ProjDirPath}/source/startup_LPC54616.S"
@@ -81,7 +81,7 @@ include(${SdkRootDirPath}/devices/LPC54616/all_lib_device.cmake)
 target_include_directories(${MCUX_SDK_PROJECT_NAME} PRIVATE
     ${ProjDirPath}/source
     ${ProjDirPath}/board
-    ${ProjDirPath}/usb_gs_usb
+    ${ProjDirPath}/modules/gs_usb
 )
 
 IF(NOT DEFINED TARGET_LINK_SYSTEM_LIBRARIES)  
